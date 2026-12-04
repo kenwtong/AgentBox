@@ -34,6 +34,7 @@ Edit `.env` and configure the following values:
 | `HOST_UID` | Host user ID |
 | `HOST_GID` | Host group ID |
 | `WORKSPACE_DIR` | Host directory mounted inside the container |
+| `GH_TOKEN` | Optional GitHub token for `gh` and git (see [GitHub CLI authentication](#github-cli-authentication)) |
 
 Get your user and group IDs:
 
@@ -151,6 +152,9 @@ Once installed, the `agentbox` command can be run from anywhere.
 | `agentbox up` | Same as `agentbox` |
 | `agentbox build` | Rebuild the image, start containers, and enter the agents container |
 | `agentbox shell` | Enter an already-running agents container |
+| `agentbox login` | Run `gh auth login` inside the container |
+| `agentbox setup-git` | Run `gh auth setup-git` inside the container |
+| `agentbox gh <args>` | Run any `gh` command inside the container |
 | `agentbox restart` | Restart services |
 | `agentbox stop` | Stop services |
 | `agentbox down` | Stop and remove containers |
@@ -173,6 +177,20 @@ Enter an already-running container:
 
 ```bash
 agentbox shell
+```
+
+Authenticate the GitHub CLI:
+
+```bash
+agentbox login
+agentbox setup-git
+```
+
+Run any other `gh` command:
+
+```bash
+agentbox gh auth status
+agentbox gh pr list
 ```
 
 Stop AgentBox:
@@ -271,6 +289,7 @@ Docker manages the following named volumes:
 | `opencode-config` | OpenCode configuration |
 | `pi-data` | Pi sessions, settings and extensions |
 | `git-config` | Git global configuration |
+| `gh-config` | GitHub CLI authentication (`gh auth login`) |
 
 These volumes are independent of the container lifecycle.
 
@@ -290,7 +309,7 @@ docker volume ls
 Inspect a volume:
 
 ```bash
-docker volume inspect agent-docker_pi-data
+docker volume inspect agentbox_pi-data
 ```
 
 The actual volume names are prefixed by the Compose project name.
@@ -305,6 +324,77 @@ git config --global user.email "you@example.com"
 ```
 
 Git configuration is stored in a persistent Docker volume.
+
+## GitHub CLI authentication
+
+The image includes the [GitHub CLI](https://cli.github.com/) (`gh`), installed from the Debian package. There are two ways to authenticate:
+
+- **Interactive OAuth** with `agentbox login`, stored in the `gh-config` volume.
+- **A scoped token** in `GH_TOKEN`, recommended for agent use (see [Use a scoped token](#use-a-scoped-token)).
+
+Authenticate interactively with the AgentBox CLI:
+
+```bash
+agentbox login
+agentbox setup-git
+```
+
+The same commands work directly inside the container, if you prefer:
+
+```bash
+agentbox shell
+gh auth login
+gh auth setup-git
+```
+
+`agentbox gh <args>` passes any other `gh` command through to the container, for example `agentbox gh auth status` or `agentbox gh pr list`.
+
+`gh auth login` writes the credential to `/home/node/.config/gh`, which is backed by the `gh-config` volume, so the login survives container restarts, container removal, and image rebuilds. `gh auth setup-git` configures Git to use `gh` as its credential helper; that setting is stored in the `git-config` volume.
+
+Verify the login:
+
+```bash
+agentbox gh auth status
+```
+
+### Use a scoped token
+
+For an agent environment, prefer a fine-grained personal access token limited to the repositories the agent needs instead of your personal account credentials:
+
+1. GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens**.
+2. Select only the repositories the agent should access.
+3. Grant the minimum permissions, for example `Contents: Read and write` and `Pull requests: Read and write`.
+4. Set an expiry appropriate to the task.
+
+The GitHub CLI recommends `GH_TOKEN` over `--with-token` for fine-grained tokens. `--with-token` expects a classic token with `repo`, `read:org` and `gist` scopes; fine-grained scoping can otherwise cause confusing behaviour.
+
+Add the token to `.env`:
+
+```dotenv
+GH_TOKEN=github_pat_...
+```
+
+The `.env` file stays on the host (and is gitignored); Compose passes only `GH_TOKEN` into the container. As with any environment variable, processes inside the container can read it, so scope and expire the token accordingly. Recreate the container so it picks up the new variable, then configure git:
+
+```bash
+agentbox up
+agentbox setup-git
+agentbox gh auth status
+```
+
+To avoid persisting the token at all, pass it for a single session instead. Compose reads `${GH_TOKEN}` from the shell environment before `.env`:
+
+```bash
+GH_TOKEN=github_pat_... agentbox up
+```
+
+Nothing is written to disk, and the variable exists only in that command and the container it starts. Exporting it from `~/.bashrc` or `~/.zshrc` does persist it in plaintext, so use the inline form for a true per-session token.
+
+`GH_TOKEN` takes precedence over any credential saved by `gh auth login`. If it is empty or unset, `gh` falls back to the stored login. `gh auth setup-git` works with either method.
+
+Classic personal access tokens can still be stored with `gh auth login --with-token`; that credential persists in the `gh-config` volume, while `GH_TOKEN` is read from the environment each time.
+
+**Note:** `docker compose down -v` deletes the `gh-config` volume, so a stored login must be repeated. A `GH_TOKEN` set in `.env` is unaffected.
 
 ## Lifecycle management
 
@@ -376,6 +466,7 @@ Existing workspace files and Docker volumes are preserved.
 - The container runs as a non-root user.
 - Application sessions and authentication are stored in Docker-managed volumes.
 - Do not commit `.env` files or application credentials.
+- Authenticate `gh` with a scoped, expiring token rather than your personal account credentials.
 - Do not mount your Docker socket into the container.
 - Only mount workspace directories you trust the agents to access.
 - Back up persistent Docker volumes if you want to retain sessions and configuration.
