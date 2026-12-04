@@ -31,10 +31,15 @@ services:
       # Git global configuration
       - git-config:/home/node/.config/git
 
+      # GitHub CLI authentication (`gh auth login`)
+      - gh-config:/home/node/.config/gh
+
     environment:
       HOME: /home/node
       GIT_CONFIG_GLOBAL: /home/node/.config/git/config
       TERM: xterm-256color
+      # Optional fine-grained PAT for `gh` and git. Empty falls back to `gh auth login`.
+      GH_TOKEN: ${GH_TOKEN:-}
 
     restart: unless-stopped
 
@@ -43,3 +48,4 @@ volumes:
   opencode-config:
   pi-data:
   git-config:
+  gh-config:

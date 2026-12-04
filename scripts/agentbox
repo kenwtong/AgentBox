@@ -19,6 +19,14 @@ SERVICE="agents"
 
 cd "$AGENTBOX_DIR"
 
+# Start the service if it is not already running.
+ensure_running() {
+    if [ -z "$(docker compose ps -q "$SERVICE")" ]; then
+        echo "Starting AgentBox..."
+        docker compose up -d
+    fi
+}
+
 case "${1:-up}" in
     up)
         echo "Starting AgentBox..."
@@ -39,6 +47,22 @@ case "${1:-up}" in
         docker compose exec "$SERVICE" bash
         ;;
 
+    login)
+        ensure_running
+        docker compose exec "$SERVICE" gh auth login
+        ;;
+
+    setup-git)
+        ensure_running
+        docker compose exec "$SERVICE" gh auth setup-git
+        ;;
+
+    gh)
+        shift
+        ensure_running
+        docker compose exec "$SERVICE" gh "$@"
+        ;;
+
     restart)
         echo "Restarting AgentBox..."
         docker compose restart
@@ -55,7 +79,17 @@ case "${1:-up}" in
         ;;
 
     *)
-        echo "Usage: agentbox [up|build|shell|restart|stop|down]"
+        echo "Usage: agentbox [up|build|shell|login|setup-git|gh|restart|stop|down]"
+        echo
+        echo "  up         Start containers and enter the agents container"
+        echo "  build      Rebuild the image, start containers, and enter"
+        echo "  shell      Enter an already-running agents container"
+        echo "  login      Run 'gh auth login' inside the container"
+        echo "  setup-git  Run 'gh auth setup-git' inside the container"
+        echo "  gh ...     Run any 'gh' command inside the container"
+        echo "  restart    Restart services"
+        echo "  stop       Stop services"
+        echo "  down       Stop and remove containers"
         exit 1
         ;;
 esac
