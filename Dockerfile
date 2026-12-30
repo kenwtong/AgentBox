@@ -23,7 +23,7 @@ RUN groupmod --non-unique --gid "${HOST_GID}" node \
 
 # Install OpenCode (x86-64 baseline)
 RUN npm install --global \
-        opencode/cli@2.7.0
+        @opencode/cli@2.7.0
 
 # Install Pi
 RUN npm install --global --ignore-scripts \
