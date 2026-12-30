@@ -23,11 +23,11 @@ RUN groupmod --non-unique --gid "${HOST_GID}" node \
 
 # Install OpenCode (x86-64 baseline)
 RUN npm install --global \
-        @opencode/cli@2.4.4
+        opencode/cli@2.7.0
 
 # Install Pi
 RUN npm install --global --ignore-scripts \
-        @earendil-works/pi-coding-agent@1.8.0
+        @earendil-works/pi-coding-agent@1.12.0
 
 # Prepare application directories
 RUN mkdir -p \
